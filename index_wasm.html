@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台科大活動王-首頁</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- 引入 sql.js (WASM SQLite 引擎) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
+</head>
+
+<body>
+<div class="main-container">
+    <header class="toolbar">
+        <div class="logo"></div>
+        <h1 class="main-title">台科大活動王-測試版</h1>
+        
+        <nav class="nav-tabs">
+            <button class="tab home active" onclick="window.location.href='index.html'">首頁</button>
+            <button class="tab all-events" onclick="window.location.href='all_event_wasm.html'">找活動</button>
+            <button class="tab finished" onclick="window.location.href='end.html'">已截止</button>
+        </nav>
+        <div class="toolbar-line"></div>
+    </header>
+
+    <section class="events-section">
+        <!-- 左側：報名中活動卡片 -->
+        <div class="card">
+            <div class="card-top blue">
+                <div class="card-header">最新活動</div>
+                <div class="card-tail">更新: 16:00</div>
+            </div>
+            
+            <!-- 加入 id 供 JS 動態注入內容，並清空原有的靜態 HTML -->
+            <div class="card-body" id="latest-card-body">
+                <div style="padding: 10px; text-align: center;">載入資料中...</div>
+            </div>
+            
+            <div class="card-footer text-blue-hover" onclick="window.location.href='all_event_wasm.html'">
+                查看全部報名中活動 ➔
+            </div>
+        </div>
+        
+        <!-- 右側：即將截止卡片 -->
+        <div class="card deadline">
+            <div class="card-top orange">
+                <div class="card-header">即將截止</div>
+                <div class="card-tail">更新: 16:00</div>
+            </div>
+            
+            <!-- 加入 id 供 JS 動態注入內容 -->
+            <div class="card-body" id="deadline-card-body">
+                <div style="padding: 10px; text-align: center;">載入資料中...</div>
+            </div>
+            
+            <div class="card-footer text-orange-hover" onclick="window.location.href='end.html'">
+                查看已截止活動 ➔
+            </div>
+        </div>
+    </section>
+
+    <section class="calendar-section">
+        <h2 class="calendar-title">活動王日曆</h2>
+        <iframe
+            class="calendar-frame" 
+            src="https://calendar.google.com/calendar/embed?src=024b1ce1b3529007c889b7e9fd67811554b8db8eb99c494037011fcdb7001bc5%40group.calendar.google.com&ctz=Asia%2FTaipei"
+            loading="lazy">
+        </iframe>
+    </section>
+
+    <footer class="site-footer">
+        <div class="footer-content">
+            <!-- 連結區塊 -->
+            <div class="footer-links">
+                <a href="about.html">關於 ZEO Lab</a>
+                <a href="about.html">隱私權政策</a>
+                <a href="https://www.ntust.edu.tw/" target="_blank">台科大首頁</a>
+            </div>
+            
+            <!-- 免責聲明 -->
+            <div class="footer-disclaimer">
+                ⚠️ 本系統為測試版本，各項活動資訊與報名狀態僅供參考，實際情形請依各主辦處室官方公告為準。
+            </div>
+            
+            <!-- 版權與更新資訊 -->
+            <div class="footer-bottom">
+                <span class="update-info">資料更新機制：8:00~20:00 每小時更新</span>
+                <span class="copyright-text">Copyright &copy; 2026 ZEO Lab. All Rights Reserved.</span>
+            </div>
+        </div>
+    </footer>
+</div>
+
+<!-- WASM 與 資料庫處理邏輯 -->
+<script>
+    // 1. 設定 unit_id 對應的處室名稱字典
+    const unitMapping = {
+        111: "學務處",
+        112: "學生宿舍",
+        113: "生輔組",
+        114: "活動組",
+        115: "就輔組",
+        116: "諮輔組",
+        120: "體育室",
+        160: "國際處",
+        170: "育成中心",
+        180: "圖書館",
+        190: "教發中心",
+        // 可以依據資料庫實際的 unit_id 在此擴充
+    };
+
+    function getUnitName(unitId) {
+        return unitMapping[unitId] || "未知單位";
+    }
+
+    // 2. 計算剩餘天數：目標期限 - 當前時間
+    function calculateRemainDays(deadlineStr) {
+        if (!deadlineStr) return 0;
+        const today = new Date();
+        const deadline = new Date(deadlineStr);
+        
+        // 將時分秒歸零，以便純粹比較「天數」
+        today.setHours(0, 0, 0, 0);
+        deadline.setHours(0, 0, 0, 0);
+        
+        const diffTime = deadline - today;
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        return diffDays >= 0 ? diffDays : 0;
+    }
+
+    // 3. 轉換日期格式 (例如 2026-08-15 轉為 08/15)
+    function formatDate(dateStr) {
+        if (!dateStr) return "";
+        const d = new Date(dateStr);
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${month}/${day}`;
+    }
+
+    // 4. 動態渲染卡片清單的函式
+    function renderCards(result, containerId, timeClass) {
+        const container = document.getElementById(containerId);
+        container.innerHTML = ''; 
+        
+        if (!result || result.length === 0) {
+            container.innerHTML = '<div style="padding: 10px; text-align: center; color: #666;">目前無資料</div>';
+            return;
+        }
+
+        const columns = result[0].columns;
+        const values = result[0].values;
+
+        values.forEach(row => {
+            // 將陣列資料轉為物件
+            const rowData = {};
+            columns.forEach((col, index) => { rowData[col] = row[index]; });
+
+            // 資料處理與轉換
+            const unitName = getUnitName(rowData.unit_id);
+            const displayDate = formatDate(rowData.info_time);
+            const remainDays = calculateRemainDays(rowData.register_deadline);
+            
+            // 組合 HTML 並設定按鈕傳送對應的 id
+            const html = `
+                <div class="list-item">
+                    <div class="item-info">
+                        <span class="item-date">${displayDate}</span>
+                        <span class="item-tag">[${unitName}]</span>
+                        <span class="item-title">${rowData.title}</span>
+                    </div>
+                    <div class="item-action">
+                        <span class="time-left ${timeClass}">剩餘 ${remainDays} 天</span>
+                        <button class="detail-btn" onclick="window.location.href='detail.html?id=${rowData.id}'">詳情</button>
+                    </div>
+                </div>
+            `;
+            container.innerHTML += html;
+        });
+    }
+
+    // 5. 初始化 WASM 並載入 SQLite 資料庫
+    async function loadDatabase() {
+        try {
+            // 載入 sql.js WASM 引擎
+            const sqlPromise = initSqlJs({
+                locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/${file}`
+            });
+            // 取得後端/同目錄下的 database.db
+            const dataPromise = fetch("database.db").then(res => res.arrayBuffer());
+            
+            const [SQL, buf] = await Promise.all([sqlPromise, dataPromise]);
+            const db = new SQL.Database(new Uint8Array(buf));
+            
+            // 左側卡片：擷取前 10 筆最新建立/發布的活動 (依 info_time 降序排序)
+            const latestQuery = `
+                SELECT id, unit_id, info_time, title, register_deadline 
+                FROM activities 
+                ORDER BY info_time DESC 
+                LIMIT 10
+            `;
+            const latestResult = db.exec(latestQuery);
+            renderCards(latestResult, 'latest-card-body', 'text-blue');
+            
+            // 右側卡片：擷取前 10 筆快要截止的活動 (依 register_deadline 升序排序，且排除已過期的)
+            const deadlineQuery = `
+                SELECT id, unit_id, info_time, title, register_deadline 
+                FROM activities 
+                WHERE register_deadline >= date('now') 
+                ORDER BY register_deadline ASC 
+                LIMIT 10
+            `;
+            const deadlineResult = db.exec(deadlineQuery);
+            renderCards(deadlineResult, 'deadline-card-body', 'text-orange');
+            
+        } catch (err) {
+            console.error("載入資料庫發生錯誤:", err);
+            document.getElementById('latest-card-body').innerHTML = '<div style="color: red; padding: 10px;">資料庫載入失敗</div>';
+            document.getElementById('deadline-card-body').innerHTML = '<div style="color: red; padding: 10px;">資料庫載入失敗</div>';
+        }
+    }
+
+    // 執行載入程序
+    loadDatabase();
+</script>
+
+</body>
+</html>

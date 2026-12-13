@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台科大活動王 - 找活動</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- 引入 sql.js (WASM SQLite 引擎) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
+</head>
+<body>
+
+<div class="main-container">
+    <header class="toolbar">
+        <div class="logo"></div>
+        <h1 class="main-title">台科大活動王-測試版</h1>
+        
+        <nav class="nav-tabs">
+            <button class="tab home" onclick="window.location.href='index_wasm.html'">首頁</button>
+            <button class="tab all-events active" onclick="window.location.href='all_event_wasm.html'">找活動</button>
+            <button class="tab finished " onclick="window.location.href='end.html'">已截止</button>
+        </nav>
+        <div class="toolbar-line"></div>
+    </header>
+
+    <section class="action-section">
+        <!-- 搜尋框 -->
+        <div class="search-box" style="display: flex; gap: 8px; align-items: center;">
+            <input type="text" id="search-input" class="search-input" placeholder="🔍 搜尋活動名稱、處室或關鍵字..." style="flex: 1;" onkeypress="handleKeyPress(event)">
+            <button class="filter-btn search-btn" onclick="executeSearch()" style="cursor: pointer; padding: 6px 16px; margin: 0;">搜尋</button>
+        </div>
+        
+        <!-- 下拉式篩選群組 -->
+        <div class="filter-group">
+            <select id="filter-unit" class="filter-btn orange-btn" onchange="executeSearch()" style="cursor: pointer;">
+                <option value="">處室</option>
+                <option value="111">學務處</option>
+                <option value="112">學生宿舍</option>
+                <option value="113">生輔組</option>
+                <option value="114">活動組</option>
+                <option value="115">就輔組</option>
+                <option value="116">諮輔組</option>
+                <option value="120">體育室</option>
+                <option value="160">國際處</option>
+                <option value="170">育成中心</option>
+                <option value="180">圖書館</option>
+                <option value="190">教發中心</option>
+            </select>
+            
+            <select id="filter-type" class="filter-btn orange-btn" onchange="executeSearch()" style="cursor: pointer;">
+                <option value="">類型</option>
+                <option value="0">其他</option>
+                <option value="1">競賽</option>
+                <option value="2">講座</option>
+                <option value="3">工作坊</option>
+                <option value="4">研習</option>
+                <option value="5">課程</option>
+                <option value="6">徵才</option>
+            </select>
+        </div>
+    </section>
+
+    <!-- 排序區塊 -->
+    <section class="sort-section">
+        <span class="sort-text">排序：</span>
+        <button class="sort-btn active" onclick="changeSort('info_time DESC', this)">發布時間 ↓</button>
+        <button class="sort-btn" onclick="changeSort('register_deadline ASC', this)">報名期限 ↑</button>
+    </section>
+
+    <!-- 列表區塊 -->
+    <section class="event-list-section">
+        <div class="event-table">
+            <!-- 表格標題列 -->
+            <div class="table-header">
+                <div class="col col-time">發布時間</div>
+                <div class="col col-title">活動標題與主辦單位</div>
+                <div class="col col-deadline">報名期限與狀態</div>
+            </div>
+            
+            <!-- 將表格資料列提取出獨立的容器 id="event-rows" -->
+            <div id="event-rows">
+                <div style="padding: 20px; text-align: center;">載入資料庫中...</div>
+            </div>
+        </div>
+    </section>
+
+    <footer class="site-footer">
+        <div class="footer-content">
+            <!-- 連結區塊 -->
+            <div class="footer-links">
+                <a href="about.html">關於 ZEO Lab</a>
+                <a href="about.html">隱私權政策</a>
+                <a href="https://www.ntust.edu.tw/" target="_blank">台科大首頁</a>
+            </div>
+            
+            <!-- 免責聲明 -->
+            <div class="footer-disclaimer">
+                ⚠️ 本系統為測試版本，各項活動資訊與報名狀態僅供參考，實際情形請依各主辦處室官方公告為準。
+            </div>
+            
+            <!-- 版權與更新資訊 -->
+            <div class="footer-bottom">
+                <span class="update-info">資料更新機制：8:00~20:00 每小時更新</span>
+                <span class="copyright-text">Copyright &copy; 2026 ZEO Lab. All Rights Reserved.</span>
+            </div>
+        </div>
+    </footer>
+</div>
+
+<!-- WASM 與 資料庫處理邏輯 -->
+<script>
+    // 更新處室 Mapping
+    const unitMapping = {
+        111: "學務處",
+        112: "學生宿舍",
+        113: "生輔組",
+        114: "活動組",
+        115: "就輔組",
+        116: "諮輔組",
+        120: "體育室",
+        160: "國際處",
+        170: "育成中心",
+        180: "圖書館",
+        190: "教發中心",
+    };
+
+    // 新增活動類型 Mapping
+    const typeMapping = {
+        0: "其他",
+        1: "競賽",
+        2: "講座",
+        3: "工作坊",
+        4: "研習",
+        5: "課程",
+        6: "徵才"
+    };
+
+    let sqliteDB = null; // 全域資料庫實例
+    let currentSort = 'info_time DESC'; // 預設排序狀態
+
+    function getUnitName(unitId) {
+        return unitMapping[unitId] || "未知處室";
+    }
+
+    function getTypeName(typeId) {
+        return typeMapping[typeId] || "未知類型";
+    }
+
+    // 計算剩餘天數 (允許回傳負數以判斷過期)
+    function calculateRemainDays(deadlineStr) {
+        if (!deadlineStr) return 0;
+        const today = new Date();
+        const deadline = new Date(deadlineStr);
+        today.setHours(0, 0, 0, 0);
+        deadline.setHours(0, 0, 0, 0);
+        
+        const diffTime = deadline - today;
+        return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    }
+
+    function formatDate(dateStr) {
+        if (!dateStr) return "";
+        const d = new Date(dateStr);
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${month}/${day}`;
+    }
+
+    // 渲染資料列
+    function renderRows(result) {
+        const container = document.getElementById('event-rows');
+        container.innerHTML = ''; 
+        
+        if (!result || result.length === 0) {
+            container.innerHTML = '<div style="padding: 20px; text-align: center; color: #666;">找不到符合條件的活動</div>';
+            return;
+        }
+
+        const columns = result[0].columns;
+        const values = result[0].values;
+
+        values.forEach(row => {
+            const rowData = {};
+            columns.forEach((col, index) => { rowData[col] = row[index]; });
+
+            const unitName = getUnitName(rowData.unit_id);
+            const typeName = getTypeName(rowData.activity_type);
+            const displayDate = formatDate(rowData.info_time);
+            const remainDays = calculateRemainDays(rowData.register_deadline);
+            
+            // 根據剩餘天數改變文字顏色 (包含已截止的處理)
+            let timeHTML = '';
+            if (remainDays < 0) {
+                timeHTML = `<span class="time-left text-gray" style="color: #999;">已截止</span>`;
+            } else if (remainDays <= 3) {
+                timeHTML = `<span class="time-left text-orange">剩餘 ${remainDays} 天</span>`;
+            } else {
+                timeHTML = `<span class="time-left text-blue">剩餘 ${remainDays} 天</span>`;
+            }
+
+            // 在標題前插入主辦單位標籤與活動類型標籤
+            const html = `
+                <div class="table-row">
+                    <div class="col col-time">${displayDate}</div>
+                    <div class="col col-title">
+                        <span class="item-tag">[${unitName}]</span>
+                        <span class="item-tag" style="color: #007bff; margin-left: 4px;">[${typeName}]</span>
+                        <span class="item-text" style="margin-left: 8px;">${rowData.title}</span>
+                    </div>
+                    <div class="col col-deadline">
+                        ${timeHTML}
+                        <button class="detail-btn" onclick="window.location.href='detail.html?id=${rowData.id}'">查看詳情</button>
+                    </div>
+                </div>
+            `;
+            container.innerHTML += html;
+        });
+    }
+
+    // 核心查詢函式：處理搜尋字串、篩選器與排序
+    function fetchAndRender() {
+        if (!sqliteDB) return;
+        
+        // 取得搜尋框內容，防止單引號破壞 SQL 語法
+        const keyword = document.getElementById('search-input').value.trim();
+        const safeKeyword = keyword.replace(/'/g, "''");
+        
+        // 取得下拉式選單的值
+        const filterUnitId = document.getElementById('filter-unit').value;
+        const filterTypeId = document.getElementById('filter-type').value;
+
+        // 建構基礎 SQL 查詢 (加入 activity_type 欄位)
+        let query = `
+            SELECT id, unit_id, activity_type, info_time, title, register_deadline 
+            FROM activities 
+            WHERE title LIKE '%${safeKeyword}%'
+        `;
+
+        // 若有選擇處室，附加條件
+        if (filterUnitId !== "") {
+            query += ` AND unit_id = ${parseInt(filterUnitId)}`;
+        }
+
+        // 若有選擇類型，附加條件
+        if (filterTypeId !== "") {
+            query += ` AND activity_type = ${parseInt(filterTypeId)}`;
+        }
+
+        // 加入排序
+        query += ` ORDER BY ${currentSort}`;
+        
+        try {
+            const result = sqliteDB.exec(query);
+            renderRows(result);
+        } catch (e) {
+            console.error("Query Error:", e);
+            document.getElementById('event-rows').innerHTML = '<div style="color: red; padding: 20px; text-align: center;">資料查詢失敗</div>';
+        }
+    }
+
+    // 點擊搜尋按鈕或下拉選單變更時執行
+    function executeSearch() {
+        fetchAndRender();
+    }
+
+    // 監聽 Enter 鍵
+    function handleKeyPress(event) {
+        if (event.key === 'Enter') {
+            executeSearch();
+        }
+    }
+
+    // 處理排序按鈕點擊事件
+    function changeSort(orderBy, btnElement) {
+        document.querySelectorAll('.sort-btn').forEach(btn => btn.classList.remove('active'));
+        btnElement.classList.add('active');
+        
+        // 更新全域排序狀態，並重新撈資料
+        currentSort = orderBy;
+        fetchAndRender();
+    }
+
+    // 初始化 WASM 並載入 SQLite 資料庫
+    async function loadDatabase() {
+        try {
+            const sqlPromise = initSqlJs({
+                locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/${file}`
+            });
+            const dataPromise = fetch("database.db").then(res => res.arrayBuffer());
+            
+            const [SQL, buf] = await Promise.all([sqlPromise, dataPromise]);
+            sqliteDB = new SQL.Database(new Uint8Array(buf));
+            
+            // 初次載入時渲染所有資料
+            fetchAndRender();
+            
+        } catch (err) {
+            console.error("載入資料庫發生錯誤:", err);
+            document.getElementById('event-rows').innerHTML = '<div style="color: red; padding: 20px; text-align: center;">資料庫載入失敗</div>';
+        }
+    }
+
+    // 執行載入程序
+    loadDatabase();
+</script>
+
+</body>
+</html>
