@@ -35,17 +35,6 @@
         <div class="filter-group">
             <select id="filter-unit" class="filter-btn orange-btn" onchange="executeSearch()" style="cursor: pointer;">
                 <option value="">處室</option>
-                <option value="111">學務處</option>
-                <option value="112">學生宿舍</option>
-                <option value="113">生輔組</option>
-                <option value="114">活動組</option>
-                <option value="115">就輔組</option>
-                <option value="116">諮輔組</option>
-                <option value="120">體育室</option>
-                <option value="160">國際處</option>
-                <option value="170">育成中心</option>
-                <option value="180">圖書館</option>
-                <option value="190">教發中心</option>
             </select>
             
             <select id="filter-type" class="filter-btn orange-btn" onchange="executeSearch()" style="cursor: pointer;">
@@ -261,6 +250,14 @@
     }
 
     loadDatabase();
+    const unitFilter = document.getElementById("filter-unit");
+
+    for (const [unitId, unitName] of Object.entries(unitMapping)) {
+        const option = document.createElement("option");
+        option.value = unitId;
+        option.textContent = unitName;
+        unitFilter.appendChild(option);
+    }
 </script>
 
 </body>
