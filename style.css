@@ -789,6 +789,18 @@ select.filter-btn:focus {
     margin: 0 0 10px 0;
 }
 
+.detail-content {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+#detail-message {
+    padding: 20px;
+    text-align: center;
+    color: #666;
+    font-size: 24px;
+}
+
 /* 按鈕群組 */
 .action-buttons {
     display: flex;
@@ -812,6 +824,8 @@ select.filter-btn:focus {
     align-items: center;
     justify-content: center;
 }
+
+.apply-btn[hidden] { display: none; }
 
 /* 次按鈕 (返回) */
 .back-btn {

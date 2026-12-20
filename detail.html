@@ -6,91 +6,58 @@
     <title>台科大活動王 - 活動詳細資訊</title>
     <link rel="stylesheet" href="style.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
 </head>
-<script>
-    // 取得網址的 Hash 值 (例如 "#id=1")
-    const hashString = window.location.hash; 
-    let eventId = null;
-
-    // 如果網址有 hash，就把 "id=" 取代掉，只留下數字
-    if (hashString && hashString.includes('id=')) {
-        eventId = hashString.replace('#id=', '');
-    }
-
-    if (eventId) {
-        console.log("成功！當前活動的 ID 是：", eventId);
-        
-        // 【測試用視覺回饋】直接把抓到的 ID 加到畫面大標題上，證明成功傳遞！
-        document.addEventListener("DOMContentLoade  d", () => {
-            const titleElement = document.querySelector('.detail-title');
-            if (titleElement) {
-                titleElement.innerText += ` (測試載入 ID: ${eventId})`;
-            }
-        });
-
-        // 預留給你未來的 WASM 載入區塊
-        /*
-        function onWasmLoaded(wasmInstance) {
-            const idNumber = parseInt(eventId, 10); 
-            wasmInstance.exports.loadEventData(idNumber); 
-        }
-        */
-        
-    } else {
-        console.log("沒有收到 ID，可能是直接點開檔案的");
-    }
-</script>
 <body>
 
 <div class="main-container">
     <!-- 頂部工具列 (保留原設計) -->
     <header class="toolbar">
         <div class="logo"></div>
-        <h1 class="main-title">台科大活動王－XX學期</h1>
+        <h1 class="main-title">台科大活動王-測試版</h1>
         
         <nav class="nav-tabs">
             <button class="tab home" onclick="window.location.href='index.html'">首頁</button>
-            <button class="tab all-events " onclick="window.location.href='all_event_wasm.html'">找活動</button>
-            <button class="tab finished active" onclick="window.location.href='end.html'">已截止</button>
+            <button class="tab all-events" onclick="window.location.href='all_event_wasm.html'">找活動</button>
+            <button class="tab finished" onclick="window.location.href='end.html'">已截止</button>
         </nav>
         <div class="toolbar-line"></div>
     </header>
 
     <!-- 中間主要內容：活動詳細資訊區塊 -->
     <section class="detail-section">
-        <div class="detail-card">
+        <p id="detail-message" role="status">正在載入活動資料...</p>
+        <div class="detail-card" id="detail-card" hidden>
             
             <!-- 頂部：狀態標籤與標題 -->
             <div class="detail-header">
-                <div class="badge-status active">報名中</div>
-                <h2 class="detail-title">生醫工程專題演講：智慧化細胞培養與 AOI 檢測技術應用</h2>
+                <div class="badge-status" id="event-status"></div>
+                <h2 class="detail-title" id="event-title"></h2>
             </div>
 
             <!-- 屬性資訊區塊 -->
             <div class="detail-meta-box">
                 <div class="meta-row">
-                    <div class="meta-item"><span class="meta-label">發布時間：</span>2026/08/01 09:30</div>
-                    <div class="meta-item"><span class="meta-label">主辦處室：</span>醫工所</div>
-                    <div class="meta-item"><span class="meta-label">活動類型：</span>學術研討</div>
+                    <div class="meta-item"><span class="meta-label">發布時間：</span><span id="event-info-time"></span></div>
+                    <div class="meta-item"><span class="meta-label">主辦處室：</span><span id="event-unit"></span></div>
+                    <div class="meta-item"><span class="meta-label">活動類型：</span><span id="event-type"></span></div>
                 </div>
                 <div class="meta-line"></div>
                 <div class="meta-row">
-                    <div class="meta-item"><span class="meta-label">活動日期：</span>2026/08/15 14:00 ~ 17:00</div>
-                    <div class="meta-item"><span class="meta-label">報名期限：</span><span class="meta-highlight">2026/08/10 23:59 截止</span></div>
+                    <div class="meta-item"><span class="meta-label">活動日期：</span><span id="event-date"></span></div>
+                    <div class="meta-item"><span class="meta-label">報名期限：</span><span class="meta-highlight" id="event-deadline"></span></div>
                 </div>
             </div>
 
             <!-- 內容與連結區塊 -->
             <div class="detail-body">
                 <p><strong>【活動簡介】</strong></p>
-                <p>本次專題演講將深入探討當前自動化細胞培養系統的發展瓶頸，包含如何利用動態回饋調整機制，突破傳統靜態培養的限制。同時，我們將展示最新的 Automatic Optical Inspection (AOI) 光學檢測模型，探討 3D 折射運算在生醫容器檢測上的實務應用。</p>
-                <br>
-                <!-- <p><strong>【活動對象】</strong></p>
-                <p>歡迎對機電整合、電腦視覺、以及生醫感測技術有興趣的研究所同學報名參加。</p> -->
+                <p class="detail-content" id="event-content"></p>
                 
                 <!-- 報名按鈕與返回按鈕 -->
                 <div class="action-buttons">
-                    <a href="" class="apply-btn">前往報名網頁</a>
+                    <a class="apply-btn" id="event-link" target="_blank" rel="noopener noreferrer" hidden>前往報名網頁</a>
+                    <span id="event-link-unavailable" hidden>目前沒有報名連結</span>
                     <button class="back-btn" onclick="window.history.back()">返回列表</button>
                 </div>
             </div>
@@ -121,6 +88,141 @@
         </div>
     </footer>
 </div>
+
+<script>
+    const unitMapping = {
+        111: "學務處",
+        112: "學生宿舍",
+        113: "生輔組",
+        114: "活動組",
+        115: "就輔組",
+        116: "諮輔組",
+        120: "體育室",
+        130: "通識中心",
+        160: "國際處",
+        170: "育成中心",
+        180: "圖書館",
+        190: "教發中心"
+    };
+
+    const typeMapping = {
+        0: "其他",
+        1: "競賽",
+        2: "講座",
+        3: "工作坊",
+        4: "研習",
+        5: "課程",
+        6: "徵才"
+    };
+
+    function formatDate(value) {
+        if (!value) return "未提供";
+        return String(value)
+            .replace(/^(\d{4})-(\d{2})-(\d{2})/, "$1/$2/$3")
+            .replace("T", " ")
+            .replace(/(\d{2}:\d{2}):\d{2}$/, "$1");
+    }
+
+    function getDate(value) {
+        if (!value) return null;
+        const date = new Date(String(value).replace(" ", "T"));
+        return Number.isNaN(date.getTime()) ? null : date;
+    }
+
+    function setText(id, value) {
+        document.getElementById(id).textContent = value || "未提供";
+    }
+
+    function renderEvent(event) {
+        const deadline = getDate(event.register_deadline);
+        const expired = deadline && deadline < new Date();
+        const open = Number(event.is_open) === 1 && !expired;
+        const status = document.getElementById("event-status");
+        status.textContent = open ? "報名中" : "已截止";
+        status.classList.add(open ? "active" : "ended");
+        document.querySelector(open ? ".tab.all-events" : ".tab.finished").classList.add("active");
+
+        setText("event-title", event.title);
+        setText("event-info-time", formatDate(event.info_time));
+        setText("event-unit", unitMapping[event.unit_id] || "未知處室");
+        setText("event-type", typeMapping[event.activity_type] || "未知類型");
+        setText("event-date", `${formatDate(event.start_date)} ~ ${formatDate(event.end_date)}`);
+        setText("event-deadline", event.register_deadline ? `${formatDate(event.register_deadline)} 截止` : "未提供");
+        setText("event-content", event.content || "目前沒有活動簡介");
+
+        const linkButton = document.getElementById("event-link");
+        const linkUnavailable = document.getElementById("event-link-unavailable");
+        let registrationUrl = null;
+        if (typeof event.link === "string" && event.link.trim()) {
+            try {
+                const url = new URL(event.link);
+                if (url.protocol === "http:" || url.protocol === "https:") {
+                    registrationUrl = url.href;
+                }
+            } catch (error) {
+                console.warn("活動報名連結格式無效:", error);
+            }
+        }
+        if (registrationUrl) {
+            linkButton.href = registrationUrl;
+            linkButton.hidden = false;
+            linkUnavailable.hidden = true;
+        } else {
+            linkButton.hidden = true;
+            linkUnavailable.hidden = false;
+        }
+
+        document.getElementById("detail-card").hidden = false;
+        document.getElementById("detail-message").hidden = true;
+    }
+
+    async function loadEvent() {
+        const message = document.getElementById("detail-message");
+        const eventId = new URLSearchParams(window.location.search).get("id");
+        const numericEventId = Number(eventId);
+        if (!eventId || !/^[1-9]\d*$/.test(eventId) || !Number.isSafeInteger(numericEventId)) {
+            message.textContent = "找不到有效的活動編號，請從活動列表重新選擇。";
+            return;
+        }
+
+        try {
+            const [SQL, response] = await Promise.all([
+                initSqlJs({
+                    locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/${file}`
+                }),
+                fetch("database.db")
+            ]);
+            if (!response.ok) {
+                throw new Error(`資料庫載入失敗：HTTP ${response.status}`);
+            }
+
+            const databaseBytes = await response.arrayBuffer();
+            const db = new SQL.Database(new Uint8Array(databaseBytes));
+            const results = db.exec(
+                `SELECT id, unit_id, info_time, title, activity_type, is_open,
+                        register_deadline, start_date, end_date, link, content
+                 FROM activities WHERE id = ?`,
+                [numericEventId]
+            );
+            db.close();
+
+            if (!results.length || !results[0].values.length) {
+                message.textContent = "找不到這筆活動資料，資料可能已更新，請返回列表重新搜尋。";
+                return;
+            }
+
+            const columns = results[0].columns;
+            const values = results[0].values[0];
+            const event = Object.fromEntries(columns.map((column, index) => [column, values[index]]));
+            renderEvent(event);
+        } catch (error) {
+            console.error("載入活動資料失敗:", error);
+            message.textContent = "活動資料載入失敗，請稍後再試。";
+        }
+    }
+
+    loadEvent();
+</script>
 
 </body>
 </html>
