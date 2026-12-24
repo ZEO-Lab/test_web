@@ -99,7 +99,7 @@
         116: "諮輔組",
         120: "體育室",
         130: "通識中心",
-        140:"語言中心",
+        140: "語言中心",
         160: "國際處",
         170: "育成中心",
         180: "圖書館",
@@ -116,12 +116,87 @@
         6: "徵才"
     };
 
-    function formatDate(value) {
+    function formatDate(value, stripMidnight = false) {
         if (!value) return "未提供";
-        return String(value)
+        let formatted = String(value)
             .replace(/^(\d{4})-(\d{2})-(\d{2})/, "$1/$2/$3")
             .replace("T", " ")
             .replace(/(\d{2}:\d{2}):\d{2}$/, "$1");
+        if (stripMidnight) {
+            formatted = formatted.replace(/\s00:00$/, "");
+        }
+        return formatted;
+    }
+
+    function formatDateRange(startVal, endVal) {
+        const start = startVal ? formatDate(startVal, true) : "";
+        const end = endVal ? formatDate(endVal, true) : "";
+        if (!start && !end) return "";
+        if (start && !end) return start;
+        if (!start && end) return `至 ${end}`;
+        if (start === end) return start;
+
+        // 同一天的時間區間顯示為 2026/10/07 12:20 ~ 13:10
+        const startParts = start.split(" ");
+        const endParts = end.split(" ");
+        if (startParts.length === 2 && endParts.length === 2 && startParts[0] === endParts[0]) {
+            return `${start} ~ ${endParts[1]}`;
+        }
+        return `${start} ~ ${end}`;
+    }
+
+    function formatActTime(event) {
+        // 相容舊寫法 start_date / end_date
+        if (event.start_date || event.end_date) {
+            return formatDateRange(event.start_date, event.end_date) || "未提供";
+        }
+
+        const raw = event.act_time;
+        if (!raw) return "未提供";
+
+        let actTime = raw;
+        if (typeof raw === "string") {
+            try {
+                actTime = JSON.parse(raw);
+            } catch {
+                return raw.trim() || "未提供";
+            }
+        }
+        if (!actTime || typeof actTime !== "object") return "未提供";
+
+        // 格式一：{"time_type": 11, "time_range": [{"start": "...", "end": "..."}]}
+        if (Array.isArray(actTime.time_range) && actTime.time_range.length > 0) {
+            const ranges = actTime.time_range
+                .map(item => formatDateRange(item?.start, item?.end))
+                .filter(Boolean);
+            if (ranges.length > 0) return ranges.join("、");
+        }
+
+        // 格式二：{"type": 0, "start": ["..."], "end": null}
+        const starts = Array.isArray(actTime.start)
+            ? actTime.start.filter(Boolean)
+            : (actTime.start ? [actTime.start] : []);
+        const ends = Array.isArray(actTime.end)
+            ? actTime.end.filter(Boolean)
+            : (actTime.end ? [actTime.end] : []);
+
+        if (starts.length > 0 && ends.length > 0) {
+            if (starts.length === ends.length) {
+                return starts
+                    .map((s, i) => formatDateRange(s, ends[i]))
+                    .filter(Boolean)
+                    .join("、") || "未提供";
+            }
+            return `${starts.map(s => formatDate(s, true)).join("、")} ~ ${ends.map(e => formatDate(e, true)).join("、")}`;
+        }
+        if (starts.length > 0) {
+            return starts.map(s => formatDate(s, true)).join("、");
+        }
+        if (ends.length > 0) {
+            return `至 ${ends.map(e => formatDate(e, true)).join("、")}`;
+        }
+
+        return "未提供";
     }
 
     function getDate(value) {
@@ -147,16 +222,17 @@
         setText("event-info-time", formatDate(event.info_time));
         setText("event-unit", unitMapping[event.unit_id] || "未知處室");
         setText("event-type", typeMapping[event.activity_type] || "未知類型");
-        setText("event-date", `${formatDate(event.start_date)} ~ ${formatDate(event.end_date)}`);
-        setText("event-deadline", event.register_deadline ? `${formatDate(event.register_deadline)} 截止` : "未提供");
+        setText("event-date", formatActTime(event));
+        setText("event-deadline", event.register_deadline ? `${formatDate(event.register_deadline, true)} 截止` : "未提供");
         setText("event-content", event.content || "目前沒有活動簡介");
 
         const linkButton = document.getElementById("event-link");
         const linkUnavailable = document.getElementById("event-link-unavailable");
+        const rawLink = event.link ?? event.url;
         let registrationUrl = null;
-        if (typeof event.link === "string" && event.link.trim()) {
+        if (typeof rawLink === "string" && rawLink.trim()) {
             try {
-                const url = new URL(event.link);
+                const url = new URL(rawLink);
                 if (url.protocol === "http:" || url.protocol === "https:") {
                     registrationUrl = url.href;
                 }
@@ -186,26 +262,21 @@
             return;
         }
 
+        let db = null;
         try {
             const [SQL, response] = await Promise.all([
                 initSqlJs({
                     locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/${file}`
                 }),
-                fetch("database.db")
+                fetch("database.db", { cache: "no-store" })
             ]);
             if (!response.ok) {
                 throw new Error(`資料庫載入失敗：HTTP ${response.status}`);
             }
 
             const databaseBytes = await response.arrayBuffer();
-            const db = new SQL.Database(new Uint8Array(databaseBytes));
-            const results = db.exec(
-                `SELECT id, unit_id, info_time, title, activity_type, is_open,
-                        register_deadline, start_date, end_date, link, content
-                 FROM activities WHERE id = ?`,
-                [numericEventId]
-            );
-            db.close();
+            db = new SQL.Database(new Uint8Array(databaseBytes));
+            const results = db.exec("SELECT * FROM activities WHERE id = ?", [numericEventId]);
 
             if (!results.length || !results[0].values.length) {
                 message.textContent = "找不到這筆活動資料，資料可能已更新，請返回列表重新搜尋。";
@@ -214,16 +285,18 @@
 
             const columns = results[0].columns;
             const values = results[0].values[0];
+            console.log("activities 實際欄位：", columns);
             const event = Object.fromEntries(columns.map((column, index) => [column, values[index]]));
             renderEvent(event);
         } catch (error) {
             console.error("載入活動資料失敗:", error);
             message.textContent = "活動資料載入失敗，請稍後再試。";
+        } finally {
+            if (db) db.close();
         }
     }
 
     loadEvent();
 </script>
-
 </body>
 </html>
