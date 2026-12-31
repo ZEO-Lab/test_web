@@ -47,15 +47,6 @@ body {
     color: #000000;
 }
 
-.logo {
-    position: absolute;
-    width: 88.91px;
-    height: 95.01px;
-    left: 20px;
-    top: 8.8px;
-    background: url('logo.jpg');
-    background-size: cover;
-}
 
 .toolbar-line {
     position: absolute;
