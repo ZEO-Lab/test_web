@@ -3,6 +3,15 @@ body {
     background: #fff;
     font-family: 'Inter', sans-serif;
 }
+.logo {
+    width: 40px;                  /* 依你的工具列高度微調 */
+    height: 40px;
+    background-image: url("logo.png"); /* 若放在 images 資料夾則改為 "images/logo.png" */
+    background-size: contain;     /* 完整顯示不裁切、不變形 */
+    background-repeat: no-repeat;
+    background-position: center;
+    cursor: pointer;
+}
 
 /* 1. 恢復容器自然延展並使用 Flex 排版 */
 .main-container {
