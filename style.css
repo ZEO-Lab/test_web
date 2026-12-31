@@ -4,10 +4,13 @@ body {
     font-family: 'Inter', sans-serif;
 }
 .logo {
-    width: 40px;                  /* 依你的工具列高度微調 */
-    height: 40px;
-    background-image: url("logo.png"); /* 若放在 images 資料夾則改為 "images/logo.png" */
-    background-size: contain;     /* 完整顯示不裁切、不變形 */
+    position: absolute;
+    width: 88.91px;
+    height: 95.01px;
+    left: 20px;
+    top: 8.8px;
+    background-image: url("logo.jpg");
+    background-size: contain;
     background-repeat: no-repeat;
     background-position: center;
     cursor: pointer;
